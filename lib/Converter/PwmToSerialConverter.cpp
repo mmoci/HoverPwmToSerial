@@ -8,7 +8,6 @@ PwmToSerialConverter::PwmToSerialConverter(const ConverterConfig& config)
 
 void PwmToSerialConverter::init()
 {
-
     LOG_INFO(TAG, "Initializing PwmToSerialConverter");
     pinMode(m_config.rcSpeedPwmPin, INPUT);
     pinMode(m_config.rcSteerPwmPin, INPUT);

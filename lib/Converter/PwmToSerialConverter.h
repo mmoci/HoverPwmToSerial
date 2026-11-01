@@ -46,10 +46,10 @@ class PwmToSerialConverter
     void serialReceive(uint8_t* data, size_t length); // Telemetry from boards
     SerialCommand createSerialCommand();
 
-    static constexpr uint32_t MIN_PULSE_DURATION = 1000;
-    static constexpr uint32_t MAX_PULSE_DURATION = 2000;
-    static constexpr uint32_t NEUTRAL_PULSE_DURATION = 1500;
-    static constexpr uint32_t RECOVERY_PERIOD_MS = 500;
+    static constexpr uint32_t MIN_PULSE_DURATION = 1000; // 1 millisecond
+    static constexpr uint32_t MAX_PULSE_DURATION = 2000; // 2 milliseconds
+    static constexpr uint32_t NEUTRAL_PULSE_DURATION = 1500; // 1.5 milliseconds
+    static constexpr uint32_t RECOVERY_PERIOD_MS = 500; // 500 milliseconds
     static constexpr uint32_t DEAD_BAND = 20;
     static constexpr int32_t PULSE_DELTA_MAP_MIN = -500;
     static constexpr int32_t PULSE_DELTA_MAP_MAX = 500;

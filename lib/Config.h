@@ -20,14 +20,20 @@
     #if CONFIG_IDF_TARGET_ESP32C3
         static constexpr uint8_t NUMBER_OF_SERIAL_PORTS = 2;
         static constexpr uint32_t SERIAL_BAUD_RATE = 115200;
+        #ifdef BENCH_TEST
         static constexpr std::array<std::pair<uint8_t, uint8_t>, NUMBER_OF_SERIAL_PORTS> UART_RX_TX_PINS = {{{7, 4}, {21, 6}}}; // [0] = UART1_RX_PIN/UART1_TX_PIN, [1] = UART2_RX_PIN/UART2_TX_PIN
+        #else
+        static constexpr std::array<std::pair<uint8_t, uint8_t>, NUMBER_OF_SERIAL_PORTS> UART_RX_TX_PINS = {{{3, 4}, {5, 6}}}; // [0] = UART1_RX_PIN/UART1_TX_PIN, [1] = UART2_RX_PIN/UART2_TX_PIN
+        #endif
         static constexpr uint8_t RC_SPEED_PWM_PIN = 10;
         static constexpr uint8_t RC_STEER_PWM_PIN = 20;
+        #ifdef BENCH_TEST
         static constexpr uint8_t TEST_SPEED_PWM_PIN = 3;
         static constexpr uint8_t TEST_STEER_PWM_PIN = 5;
         static constexpr uint8_t POT1_PIN = 0;
         static constexpr uint8_t POT2_PIN = 1;
         static constexpr uint32_t POT1_RESISTOR = 100000; // in ohms
         static constexpr uint32_t POT2_RESISTOR = 100000; // in ohms
+        #endif
     #endif
  #endif
