@@ -40,4 +40,19 @@ class PwmGenerator
 };
 #else
 // dummy implementation for non-bench test builds
+class PwmGenerator
+{
+    public:
+    struct Config
+    {
+        uint8_t speedPin{};
+        uint8_t steerPin{};
+        uint8_t potSpeedPin{};
+        uint8_t potSteerPin{};
+    };
+
+    PwmGenerator(const Config& config) {}
+    void init() {}
+    void update() {}
+};
 #endif // BENCH_TEST

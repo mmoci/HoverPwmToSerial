@@ -1,7 +1,17 @@
+#include "soc/gpio_reg.h"
 #include "Config.h"
 #include "PwmToSerialConverter.h"
 #include "Logger.h"
 #define TAG "PWM"
+
+namespace
+{
+    static inline bool IRAM_ATTR fastGpioRead(uint8_t pin)
+    {
+        return (((REG_READ(GPIO_IN_REG) >> pin) & 0x1U) != 0);
+    }
+}
+
 PwmToSerialConverter::PwmToSerialConverter(const ConverterConfig& config)
     : m_config{config}
 {}
@@ -28,7 +38,10 @@ void PwmToSerialConverter::update()
 {
     unsigned long currentTime = micros();
     if(currentTime - m_lastSerialSendAttempt < SEND_PERIOD_MS * 1000)
+    {
+        delay(1); // Small delay to yield CPU before next check
         return;
+    }
 
     m_lastSerialSendAttempt = currentTime;
 
@@ -37,20 +50,26 @@ void PwmToSerialConverter::update()
     currentTime = micros();
 
     // Check if the last pulse ended too long ago and reset to neutral if necessary
-    bool stale{currentTime - speedPulseEnd > RECOVERY_PERIOD_MS * 1000 || currentTime - steerPulseEnd > RECOVERY_PERIOD_MS * 1000};
+    bool staleSpeed{currentTime - speedPulseEnd > RECOVERY_PERIOD_MS * 1000};
+    bool staleSteer{currentTime - steerPulseEnd > RECOVERY_PERIOD_MS * 1000};
 
-    if(stale)
+    if(staleSpeed)
     {
-        LOG_DEBUG(TAG, "Recovery period exceeded, resetting to neutral, speedPulseDuration: %lu, steerPulseDuration: %lu", 
-                m_speedInterruptData.lastPulseDuration, m_steerInterruptData.lastPulseDuration);
+        LOG_DEBUG(TAG, "Recovery period exceeded for speed, resetting to neutral, speedPulseDuration: %lu", 
+                m_speedInterruptData.lastPulseDuration);
         m_speedPulseDuration = NEUTRAL_PULSE_DURATION;
+    }
+    else
+        m_speedPulseDuration = m_speedInterruptData.lastPulseDuration;
+
+    if(staleSteer)
+    {
+        LOG_DEBUG(TAG, "Recovery period exceeded for steer, resetting to neutral, steerPulseDuration: %lu", 
+                m_steerInterruptData.lastPulseDuration);
         m_steerPulseDuration = NEUTRAL_PULSE_DURATION;
     }
     else
-    {
-        m_speedPulseDuration = m_speedInterruptData.lastPulseDuration;
         m_steerPulseDuration = m_steerInterruptData.lastPulseDuration;
-    }
 
     serialSend(createSerialCommand());
 }
@@ -63,7 +82,7 @@ void IRAM_ATTR PwmToSerialConverter::InterruptData::handleInterruptWrapper(void*
 void IRAM_ATTR PwmToSerialConverter::InterruptData::handleInterrupt()
 {
     uint32_t currentTime = micros();
-    if (digitalRead(pin) == HIGH) 
+    if (fastGpioRead(pin) == HIGH) 
     {
         pulseStart = currentTime;
     } 
@@ -123,7 +142,7 @@ bool PwmToSerialConverter::serialSend(SerialCommand command)
         auto writtent      {serial->write(reinterpret_cast<uint8_t*>(&command), sizeof(command))};
 
         isWriteOk = isWriteOk && (writtent == sizeof(command));
-        serial->flush(); 
+        // Flush not needed due to periodic sending of commands
     }
     
     if (!isWriteOk)

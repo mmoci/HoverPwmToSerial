@@ -27,13 +27,11 @@
         #endif
         static constexpr uint8_t RC_SPEED_PWM_PIN = 10;
         static constexpr uint8_t RC_STEER_PWM_PIN = 20;
-        #ifdef BENCH_TEST
         static constexpr uint8_t TEST_SPEED_PWM_PIN = 3;
         static constexpr uint8_t TEST_STEER_PWM_PIN = 5;
         static constexpr uint8_t POT1_PIN = 0;
         static constexpr uint8_t POT2_PIN = 1;
         static constexpr uint32_t POT1_RESISTOR = 100000; // in ohms
         static constexpr uint32_t POT2_RESISTOR = 100000; // in ohms
-        #endif
     #endif
  #endif
