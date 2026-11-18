@@ -1,8 +1,9 @@
 #include <Arduino.h>
 #include "Config.h"
-#include "PwmToSerialConverter.h"
+#include "Converter.h"
 #include "Logger.h"
 #include "PwmGenerator.h"
+#include "ReceiverFactory.h"
 #define TAG "MAIN"
 
 static PwmGenerator::Config pwmConfig{
@@ -13,13 +14,8 @@ static PwmGenerator::Config pwmConfig{
 };
 static PwmGenerator pwmGenerator{pwmConfig};
 
-const PwmToSerialConverter::ConverterConfig converterConfig{
-    .rcSpeedPwmPin = RC_SPEED_PWM_PIN,
-    .rcSteerPwmPin = RC_STEER_PWM_PIN,
-    .hwSerials = {&Serial0, &Serial1}
-};
-
-static PwmToSerialConverter converter{converterConfig};
+static ReceiverIf& receiver {ReceiverFactory::createReceiver()};
+static Converter converter  {receiver, {&Serial0, &Serial1}};
 
 void setup() 
 {
