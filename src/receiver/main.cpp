@@ -4,6 +4,7 @@
 #include "Logger.h"
 #include "PwmGenerator.h"
 #include "ReceiverFactory.h"
+
 #define TAG "MAIN"
 
 static PwmGenerator::Config pwmConfig{
@@ -17,7 +18,7 @@ static PwmGenerator pwmGenerator{pwmConfig};
 static ReceiverIf& receiver {ReceiverFactory::createReceiver()};
 static Converter converter  {receiver, {&Serial0, &Serial1}};
 
-void setup() 
+void setup()
 {
     Serial.begin(SERIAL_BAUD_RATE);
     LOG_INFO(TAG, "Setup started");
@@ -25,7 +26,7 @@ void setup()
     converter.init();
 }
 
-void loop() 
+void loop()
 {
     pwmGenerator.update();
     converter.update();

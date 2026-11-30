@@ -25,11 +25,14 @@ class EspNowReceiver : public ReceiverIf
     static void onReceivedMessage(const uint8_t* macAddress, const uint8_t* data, int length);
     void handleReceivedMessage(const uint8_t* macAddress, const uint8_t* data, int length);
     bool isReceiving() const;
+    bool verifyMsgCounter(uint16_t receivedMsgCnt, bool txReset);
 
     static constexpr uint8_t ESPNOW_INIT_MAX_ATTEMPTS {5};
 
     ReceivedCommand m_receivedCommand{};
     uint32_t m_lastUpdate_ms{};
+    uint16_t m_messageCnt{};
+    bool     m_messageCntInit{};
     inline static EspNowReceiver* s_instance{};
     portMUX_TYPE m_mutex = portMUX_INITIALIZER_UNLOCKED;
 };

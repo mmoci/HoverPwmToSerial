@@ -41,11 +41,8 @@ class PwmReceiver : public ReceiverIf
     static constexpr uint32_t MIN_PULSE_DURATION_US     {1000}; // 1 millisecond
     static constexpr uint32_t NEUTRAL_PULSE_DURATION_US {1500}; // 1.5 milliseconds
     static constexpr uint32_t MAX_PULSE_DURATION_US     {2000}; // 2 milliseconds
-    static constexpr uint32_t DEAD_BAND       {20};
     static constexpr int32_t PULSE_OFFSET_MIN {-500};
     static constexpr int32_t PULSE_OFFSET_MAX {500};
-    static constexpr int32_t COMMAND_MIN      {-1000};
-    static constexpr int32_t COMMAND_MAX      {1000};
 
     PwmPins         m_pwmPins{};
     InterruptData   m_speedInterrupt{};

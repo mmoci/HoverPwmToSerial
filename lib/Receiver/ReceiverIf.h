@@ -18,5 +18,8 @@ class ReceiverIf
     virtual bool isStaleSteer() const = 0;
 
     protected:
-    static constexpr uint32_t STALE_TMO_MS {200};
+    static constexpr uint16_t STALE_TMO_MS {200};
+    static constexpr uint16_t DEAD_BAND    {20};
+    static constexpr int16_t  COMMAND_MIN  {-1000};
+    static constexpr int16_t  COMMAND_MAX  {1000};
 };

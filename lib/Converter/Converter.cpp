@@ -31,8 +31,13 @@ void Converter::update()
     if(m_receiver.isStaleSteer())
         receivedCommand.steer = 0;
 
-    auto serialCommand {m_hoverSerial.createSerialCommand(receivedCommand.speed, receivedCommand.steer)};
-    serialCommand = slewRateLimit(m_hoverSerial.getHoverSerialCommand(), serialCommand);
+    if(!m_receiver.isStaleSpeed())
+        receivedCommand.speed = slewRateLimit(m_hoverSerial.getHoverSerialCommand().speed, receivedCommand.speed);
+
+    if(!m_receiver.isStaleSteer())
+        receivedCommand.steer = slewRateLimit(m_hoverSerial.getHoverSerialCommand().steer, receivedCommand.steer);
+
+    auto serialCommand {HoverSerial::createSerialCommand(receivedCommand.speed, receivedCommand.steer)};
 
     m_hoverSerial.serialSend(serialCommand);
     m_lastSendAttempt = currentTime;
@@ -41,14 +46,4 @@ void Converter::update()
 int Converter::slewRateLimit(int fromValue, int toValue)
 {
     return std::clamp(toValue, fromValue - COMMAND_MAX_STEP, fromValue + COMMAND_MAX_STEP);
-}
-
-SerialCommand Converter::slewRateLimit(const SerialCommand& fromCommand, const SerialCommand& toCommand)
-{
-    SerialCommand command{};
-    command.start = toCommand.start;
-    command.speed = slewRateLimit(fromCommand.speed, toCommand.speed);
-    command.steer = slewRateLimit(fromCommand.steer, toCommand.steer);
-    command.checksum = command.start ^ command.steer ^ command.speed;
-    return command;
 }

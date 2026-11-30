@@ -36,7 +36,7 @@ bool HoverSerial::serialSend(SerialCommand command)
 {
     bool isWriteOk{true};
 
-    for(int i{0}; i < m_serialPorts.size(); ++i)
+    for(std::size_t i{0}; i < m_serialPorts.size(); ++i)
     {
         bool writeSuccess {m_serialPorts[i]->write(reinterpret_cast<uint8_t*>(&command), sizeof(command)) == sizeof(command)};
         isWriteOk = isWriteOk && writeSuccess;
@@ -62,9 +62,4 @@ void HoverSerial::serialReceive(uint8_t* data, size_t length)
 const SerialCommand& HoverSerial::getHoverSerialCommand() const
 {
     return m_serialCommand;
-}
-
-bool HoverSerial::isSerialAvailable() const
-{
-    return (millis() - m_lastSerialSendTime) < SERIAL_TMO_MS;
 }

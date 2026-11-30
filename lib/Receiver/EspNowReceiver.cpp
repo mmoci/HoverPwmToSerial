@@ -1,6 +1,8 @@
 #include "EspNowReceiver.h"
+#include "EspNowProtocol.h"
 #include "Logger.h"
 #include <cstring>
+#include <limits>
 
 static constexpr const char* TAG {"EspNowReceiver"};
 
@@ -13,6 +15,9 @@ void EspNowReceiver::init()
     }
         
     s_instance = this;
+
+    m_messageCnt = 0;
+    m_messageCntInit = true;
 
     WiFi.mode(WIFI_STA);
 
@@ -90,18 +95,84 @@ void EspNowReceiver::onReceivedMessage(const uint8_t* macAddress, const uint8_t*
 
 void EspNowReceiver::handleReceivedMessage(const uint8_t* macAddress, const uint8_t* data, int length)
 {
-    // TODO: CONSIDER macAddress?
+    static_assert(std::is_trivially_copyable_v<EspNowProtocol::EspNowPacket>);
 
-    static_assert(std::is_trivially_copyable_v<ReceivedCommand>);
-
-    if(data == nullptr || length != sizeof(ReceivedCommand))
+    if(data == nullptr || length != sizeof(EspNowProtocol::EspNowPacket))
+    {
+        LOG_WARN(TAG, "Invalid data received");
         return;
+    }
+        
+    bool isValidMac{std::memcmp(EspNowProtocol::TRANSMITTER_MAC, macAddress, sizeof(EspNowProtocol::TRANSMITTER_MAC)) == 0};
 
-    ReceivedCommand receivedCommand{};
-    std::memcpy(&receivedCommand, data, length);
+    if(!isValidMac)
+    {
+        LOG_WARN(TAG, "Received MAC: does not matches expected MAC: ");
+        return;
+    }
+
+    if(!EspNowProtocol::validateCRC16(data, length))
+    {
+        LOG_ERROR(TAG, "Message with invalid CRC16 received");
+        return;
+    }
+
+    EspNowProtocol::EspNowPacket receivedMessage{};
+    std::memcpy(&receivedMessage, data, length);
+
+    if(receivedMessage.version != EspNowProtocol::VERSION)
+    {
+        LOG_ERROR(TAG, "Protocol version missmatch");
+        return;
+    }
+
+    if(receivedMessage.start != EspNowProtocol::START)
+    {
+        LOG_ERROR(TAG, "Received start byte: 0x%2X does not matches expected start byte: 0x%2X", receivedMessage.start,  EspNowProtocol::START);
+        return;
+    }
+
+    if(!verifyMsgCounter(receivedMessage.msgCnt, receivedMessage.reset))
+    {
+        LOG_ERROR(TAG, "Message counter missmatch");
+        return;
+        //TODO: Think of adding additional logic
+    }
+
+    ReceivedCommand receivedCommand{.speed = std::clamp(receivedMessage.speed, COMMAND_MIN, COMMAND_MAX),
+                                    .steer = std::clamp(receivedMessage.steer, COMMAND_MIN, COMMAND_MAX)};
 
     portENTER_CRITICAL(&m_mutex);
     m_receivedCommand = receivedCommand;
     m_lastUpdate_ms = millis();
     portEXIT_CRITICAL(&m_mutex);
+}
+
+bool EspNowReceiver::verifyMsgCounter(uint16_t receivedMsgCnt, bool txReset)
+{
+    const uint16_t delta = static_cast<uint16_t>(receivedMsgCnt - m_messageCnt);
+
+    if(!m_messageCntInit && !txReset && isReceiving())
+    {
+        if(delta == 0)
+        {
+            LOG_WARN(TAG, "Duplicated message, ignoring...");
+            return false;
+        }
+
+        if(delta > (std::numeric_limits<uint16_t>::max() / 2))
+        {
+            LOG_WARN(TAG, "Out of order message");
+            return false;
+        }
+
+        if (delta > 1)
+        {
+            const uint16_t droppedMsgs = static_cast<uint16_t>(delta - 1);
+            LOG_WARN(TAG, "Dropped %u messages", droppedMsgs);
+        }
+    }
+    m_messageCnt = receivedMsgCnt;
+    m_messageCntInit = false;
+    return true;
 }

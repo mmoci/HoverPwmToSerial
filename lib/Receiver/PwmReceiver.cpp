@@ -63,7 +63,7 @@ void IRAM_ATTR PwmReceiver::InterruptData::handleInterruptWrapper(void* ptr)
 void IRAM_ATTR PwmReceiver::InterruptData::handleInterrupt()
 {
     auto currentTime = micros();
-    if(fastGpioRead(pin)) // Would it be good to check (currentTime - pulseStart >= 1/50Hz)?
+    if(fastGpioRead(pin))
     {
         pulseStart = currentTime;
     }
@@ -82,7 +82,7 @@ int16_t PwmReceiver::pulseToCommand(uint32_t pulseDuration_us)
 {
     int32_t pulseOffset_us = pulseDuration_us - NEUTRAL_PULSE_DURATION_US;
     int32_t command {map(pulseOffset_us, PULSE_OFFSET_MIN, PULSE_OFFSET_MAX, COMMAND_MIN, COMMAND_MAX)};
-    command = std::clamp(command, COMMAND_MIN, COMMAND_MAX);
+    command = std::clamp(static_cast<int16_t>(command), COMMAND_MIN, COMMAND_MAX);
 
     LOG_DEBUG(TAG, "Pulse pulseDuration_us: %lu converted to command: %d", pulseDuration_us, command);
     
