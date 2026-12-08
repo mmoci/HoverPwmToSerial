@@ -24,17 +24,19 @@ void Converter::update()
     }
 
     ReceivedCommand receivedCommand {m_receiver.getCommand()};
+    const bool isStaleSpeed {m_receiver.isStaleSpeed()};
+    const bool isStaleSteer {m_receiver.isStaleSteer()};
     
-    if(m_receiver.isStaleSpeed())
+    if(isStaleSpeed)
         receivedCommand.speed = 0;
 
-    if(m_receiver.isStaleSteer())
+    if(isStaleSteer)
         receivedCommand.steer = 0;
 
-    if(!m_receiver.isStaleSpeed())
+    if(!isStaleSpeed)
         receivedCommand.speed = slewRateLimit(m_hoverSerial.getHoverSerialCommand().speed, receivedCommand.speed);
 
-    if(!m_receiver.isStaleSteer())
+    if(!isStaleSteer)
         receivedCommand.steer = slewRateLimit(m_hoverSerial.getHoverSerialCommand().steer, receivedCommand.steer);
 
     auto serialCommand {HoverSerial::createSerialCommand(receivedCommand.speed, receivedCommand.steer)};

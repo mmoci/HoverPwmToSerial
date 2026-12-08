@@ -34,6 +34,8 @@ class PwmReceiver : public ReceiverIf
         volatile uint32_t pulseStart{0};
         volatile uint32_t pulseEnd{0};
         volatile uint32_t pulseDuration{0};
+        portMUX_TYPE      mutex = portMUX_INITIALIZER_UNLOCKED;
+
         static void IRAM_ATTR handleInterruptWrapper(void* ptr);
         void IRAM_ATTR        handleInterrupt();
     };
@@ -41,6 +43,7 @@ class PwmReceiver : public ReceiverIf
     static constexpr uint32_t MIN_PULSE_DURATION_US     {1000}; // 1 millisecond
     static constexpr uint32_t NEUTRAL_PULSE_DURATION_US {1500}; // 1.5 milliseconds
     static constexpr uint32_t MAX_PULSE_DURATION_US     {2000}; // 2 milliseconds
+    static constexpr uint32_t PULSE_DURATION_TOLERANCE  {100};  // Tolerance for pulse duration in microseconds
     static constexpr int32_t PULSE_OFFSET_MIN {-500};
     static constexpr int32_t PULSE_OFFSET_MAX {500};
 

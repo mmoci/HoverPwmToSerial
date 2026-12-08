@@ -20,5 +20,5 @@ class Converter
 
     ReceiverIf& m_receiver;
     HoverSerial m_hoverSerial;
-    uint32_t m_lastSendAttempt{};
+    uint32_t    m_lastSendAttempt{};
 };
