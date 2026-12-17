@@ -14,7 +14,7 @@ class PwmReceiver : public ReceiverIf
     };
 
     void init() override;
-    ReceivedCommand getCommand() override;
+    Command getCommand() override;
     bool isStaleSpeed() const override;
     bool isStaleSteer() const override;
 

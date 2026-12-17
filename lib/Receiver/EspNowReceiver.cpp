@@ -1,6 +1,7 @@
 #include "EspNowReceiver.h"
 #include "EspNowProtocol.h"
 #include "Logger.h"
+#include "Config.h"
 #include <cstring>
 #include <limits>
 
@@ -19,13 +20,13 @@ void EspNowReceiver::init()
     m_messageCnt = 0;
     m_messageCntInit = true;
 
-    WiFi.mode(WIFI_STA);
-
     m_receivedCommand.speed = 0;
     m_receivedCommand.steer = 0;
 
+    WiFi.mode(WIFI_STA);
+
     int nrOfAttempts{};
-    while(nrOfAttempts < ESPNOW_INIT_MAX_ATTEMPTS)
+    while(nrOfAttempts < EspNowProtocol::ESPNOW_INIT_MAX_ATTEMPTS)
     {
         if(esp_now_init() == ESP_OK)
         {
@@ -37,7 +38,7 @@ void EspNowReceiver::init()
         delay(250);
     }
 
-    if(nrOfAttempts == ESPNOW_INIT_MAX_ATTEMPTS)
+    if(nrOfAttempts == EspNowProtocol::ESPNOW_INIT_MAX_ATTEMPTS)
     {
         LOG_ERROR(TAG, "Failed to initialize ESP NOW!");
         return;
@@ -52,9 +53,9 @@ void EspNowReceiver::init()
     LOG_INFO(TAG, "Initialization done");
 }
 
-ReceivedCommand EspNowReceiver::getCommand()
+Command EspNowReceiver::getCommand()
 {
-    ReceivedCommand command{};
+    Command command{};
 
     portENTER_CRITICAL(&m_mutex);
     command = m_receivedCommand;
@@ -70,7 +71,7 @@ bool EspNowReceiver::isReceiving() const
     portENTER_CRITICAL(&m_mutex);
     lastUpdate_ms = m_lastUpdate_ms;
     portEXIT_CRITICAL(&m_mutex);
-    return (millis() - lastUpdate_ms) <= STALE_TMO_MS; 
+    return (millis() - lastUpdate_ms) <= EspNowProtocol::STALE_TMO_MS; 
 }
 
 bool EspNowReceiver::isStaleSpeed() const
@@ -103,9 +104,7 @@ void EspNowReceiver::handleReceivedMessage(const uint8_t* macAddress, const uint
         return;
     }
         
-    bool isValidMac{std::memcmp(EspNowProtocol::TRANSMITTER_MAC, macAddress, sizeof(EspNowProtocol::TRANSMITTER_MAC)) == 0};
-
-    if(!isValidMac)
+    if(!verifyTransmitterMac(macAddress))
     {
         LOG_WARN(TAG, "Received MAC: does not matches expected MAC: ");
         return;
@@ -139,13 +138,23 @@ void EspNowReceiver::handleReceivedMessage(const uint8_t* macAddress, const uint
         //TODO: Think of adding additional logic
     }
 
-    ReceivedCommand receivedCommand{.speed = std::clamp(receivedMessage.speed, COMMAND_MIN, COMMAND_MAX),
-                                    .steer = std::clamp(receivedMessage.steer, COMMAND_MIN, COMMAND_MAX)};
+    Command receivedCommand{.speed = std::clamp(receivedMessage.speed, EspNowProtocol::COMMAND_MIN, EspNowProtocol::COMMAND_MAX),
+                            .steer = std::clamp(receivedMessage.steer, EspNowProtocol::COMMAND_MIN, EspNowProtocol::COMMAND_MAX)};
 
     portENTER_CRITICAL(&m_mutex);
     m_receivedCommand = receivedCommand;
     m_lastUpdate_ms = millis();
     portEXIT_CRITICAL(&m_mutex);
+}
+
+bool EspNowReceiver::verifyTransmitterMac(const uint8_t* macAddress)
+{
+    for(const auto& mac : TRANSMITTER_MACS)
+    {
+        if(std::memcmp(mac.data(), macAddress, sizeof(mac)) == 0)
+            return true;
+    }
+    return false;
 }
 
 bool EspNowReceiver::verifyMsgCounter(uint16_t receivedMsgCnt, bool txReset)

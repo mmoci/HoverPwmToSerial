@@ -37,9 +37,9 @@ void PwmReceiver::init()
     attachInterruptArg(digitalPinToInterrupt(m_steerInterrupt.pin), PwmReceiver::InterruptData::handleInterruptWrapper, &m_steerInterrupt, CHANGE);
 }
 
-ReceivedCommand PwmReceiver::getCommand()
+Command PwmReceiver::getCommand()
 {
-    ReceivedCommand receivedCommand{};
+    Command receivedCommand{};
     uint32_t speedPulseDuration_us{};
     uint32_t steerPulseDuration_us{};
 

@@ -1,12 +1,15 @@
 #pragma once
 
 #include <Arduino.h>
+#include "Logger.h"
+#include "Config.h"
 
 class EspNowProtocol
 {
     public:
     #pragma pack(push, 1)
-    struct EspNowPacket {
+    struct EspNowPacket 
+    {
         uint8_t  start;     // fixed value, "this is my protocol"
         uint8_t  version;   // protocol version
         bool     reset;     // transmitter restart
@@ -16,15 +19,20 @@ class EspNowProtocol
         uint16_t crc;       // over all bytes before this field
     };
     #pragma pack(pop)
-    static_assert(sizeof(EspNowPacket) == 11);
+    static_assert(sizeof(EspNowPacket) == 11); 
     
     static bool validateCRC16(const uint8_t* data, std::size_t length);
     static void appendCRC16(uint8_t* data, std::size_t length);
+    static std::string printEspNowPacket(const EspNowPacket& packet);
 
-    static constexpr uint8_t RECEIVER_MAC[]    {0xA4, 0xF0, 0x0F, 0x5A, 0x7B, 0x54};
-    static constexpr uint8_t TRANSMITTER_MAC[] {0xA4, 0xF0, 0x0F, 0x5A, 0x7B, 0x54};
-    static constexpr uint8_t START             {0xAA};
-    static constexpr uint8_t VERSION           {1};
+    static constexpr uint8_t  START        {0xAA};
+    static constexpr uint8_t  VERSION      {1};
+    static constexpr uint16_t STALE_TMO_MS {200};
+    static constexpr uint16_t DEAD_BAND    {20};
+    static constexpr int16_t  COMMAND_MIN  {-1000};
+    static constexpr int16_t  COMMAND_MAX  {1000};
+
+    static constexpr uint8_t ESPNOW_INIT_MAX_ATTEMPTS {5};
 
     private:
     static uint16_t calculateCRC16(const uint8_t* data, std::size_t length);
@@ -68,4 +76,13 @@ inline void EspNowProtocol::appendCRC16(uint8_t* data, std::size_t length)
 
     data[length - 2] = crc16 >> 8;
     data[length - 1] = crc16 & 0xFF;
+}
+
+inline std::string EspNowProtocol::printEspNowPacket(const EspNowPacket& packet)
+{
+    char buffer[128];
+    snprintf(buffer, sizeof(buffer),
+             "Start: %02X, Version: %d, Reset: %d, MsgCnt: %u, Speed: %d, Steer: %d, CRC: %04X",
+             packet.start, packet.version, packet.reset, packet.msgCnt, packet.speed, packet.steer, packet.crc);
+    return std::string{buffer};
 }

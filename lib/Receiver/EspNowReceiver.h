@@ -10,7 +10,7 @@ class EspNowReceiver : public ReceiverIf
 
     public:
     void init() override;
-    ReceivedCommand getCommand() override;
+    Command getCommand() override;
     bool isStaleSpeed() const override;
     bool isStaleSteer() const override;
     
@@ -25,11 +25,10 @@ class EspNowReceiver : public ReceiverIf
     static void onReceivedMessage(const uint8_t* macAddress, const uint8_t* data, int length);
     void handleReceivedMessage(const uint8_t* macAddress, const uint8_t* data, int length);
     bool isReceiving() const;
+    bool verifyTransmitterMac(const uint8_t* macAddress);
     bool verifyMsgCounter(uint16_t receivedMsgCnt, bool txReset);
 
-    static constexpr uint8_t ESPNOW_INIT_MAX_ATTEMPTS {5};
-
-    ReceivedCommand m_receivedCommand{};
+    Command m_receivedCommand{};
     uint32_t m_lastUpdate_ms{};
     uint16_t m_messageCnt{};
     bool     m_messageCntInit{};

@@ -23,7 +23,7 @@ void Converter::update()
         return;
     }
 
-    ReceivedCommand receivedCommand {m_receiver.getCommand()};
+    Command receivedCommand {m_receiver.getCommand()};
     const bool isStaleSpeed {m_receiver.isStaleSpeed()};
     const bool isStaleSteer {m_receiver.isStaleSteer()};
     
