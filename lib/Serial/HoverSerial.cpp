@@ -1,7 +1,7 @@
 #include "HoverSerial.h"
 #include "Logger.h"
 
-static constexpr const char* TAG {"HoverSerial"}; 
+static constexpr char TAG[] {"HoverSerial"}; 
 
 HoverSerial::HoverSerial(SerialPorts serialPorts) : m_serialPorts{serialPorts}
 {}

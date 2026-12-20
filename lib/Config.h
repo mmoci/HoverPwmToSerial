@@ -41,6 +41,8 @@
         static constexpr uint32_t POT1_RESISTOR = 100000; // in ohms
         static constexpr uint32_t POT2_RESISTOR = 100000; // in ohms
 
+        static constexpr uint8_t CALIBRATION_LED_PIN = 2;
+
         #ifdef TRANSMITTER_ESPNOW
         static constexpr Joystick::Pins JOYSTICK_PINS = {
             .xPin = A0,

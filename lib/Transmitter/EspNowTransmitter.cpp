@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstring>
 #include <numeric>
+#include <Preferences.h>
 #include "EspNowTransmitter.h"
 #include "EspNowProtocol.h"
 #include "Logger.h"
@@ -16,9 +17,6 @@ void EspNowTransmitter::init()
 {
     LOG_INFO(TAG, "Initializing ESP NOW Transmitter");
 
-    m_mutex = portMUX_INITIALIZER_UNLOCKED;
-    m_isInitialized = true;
-
     if(s_instance != nullptr)
     {
         LOG_ERROR(TAG, "EspNowTransmitter instance already exists!");
@@ -26,9 +24,14 @@ void EspNowTransmitter::init()
         return;
     }
 
+    m_mutex = portMUX_INITIALIZER_UNLOCKED;
+    m_isInitialized = true;
+    m_isCalibrating = false;
     m_messageCnt = 0;
     m_lastUpdate_ms = 0;
     m_sendStatusBuffer.clear();
+
+    pinMode(m_config.calibrationLedPin, OUTPUT);
     
     WiFi.mode(WIFI_STA);
 
@@ -63,12 +66,20 @@ void EspNowTransmitter::init()
     s_instance = this;
 
     m_joystick.init();
-    calibrateJoystickNeutral();
+    m_joystick.registerButtonCallback([this](Joystick::ButtonState state) { onButtonPressed(state); });
+    
+    defaultJoystickCalibration();
+
+    if(!loadJoystickCalibrationFromNvs())
+        calibrateJoystick();
 }
 
 void EspNowTransmitter::update()
 {
     if(!m_isInitialized)
+        return;
+
+    if(m_isCalibrating)
         return;
 
     if(millis() - m_lastUpdate_ms < SEND_PERIOD_MS)
@@ -230,52 +241,259 @@ bool EspNowTransmitter::registerPeers(const std::vector<std::array<uint8_t, 6>>&
     return true;
 }
 
-void EspNowTransmitter::calibrateJoystickNeutral()
+void EspNowTransmitter::defaultJoystickCalibration()
 {
-    std::vector<long> xCalibrationSamples{};
-    std::vector<long> yCalibrationSamples{};
-
-    // Initialize joystick calibration with default values
     m_joystickXAxisCalib.min = 0;
     m_joystickXAxisCalib.center = ADC_MAX_VALUE / 2;
     m_joystickXAxisCalib.max = ADC_MAX_VALUE;
-    m_joystickYAxisCalib.inverted = AXIS_INVERTED;
+    m_joystickXAxisCalib.inverted = AXIS_INVERTED;
 
     m_joystickYAxisCalib.min = 0;
     m_joystickYAxisCalib.center = ADC_MAX_VALUE / 2;
     m_joystickYAxisCalib.max = ADC_MAX_VALUE;
-    m_joystickXAxisCalib.inverted = AXIS_INVERTED;
+    m_joystickYAxisCalib.inverted = AXIS_INVERTED;
+}
+
+void EspNowTransmitter::calibrateJoystick()
+{
+    m_isCalibrating = true;
+    digitalWrite(m_config.calibrationLedPin, HIGH);
+    Command neutralCommand{0, 0};
+    EspNowPacket neutralMessage = createEspNowMessage(neutralCommand);
+    sendEspNowMessageAllPeers(neutralMessage);
+
+    if(!calibrateJoystickNeutral() || !calibrateJoystickExtremes())
+    {
+        m_isCalibrating = false;
+        digitalWrite(m_config.calibrationLedPin, LOW);
+        return;
+    }
+
+    saveJoystickCalibrationToNvs();
+    m_isCalibrating = false;
+    digitalWrite(m_config.calibrationLedPin, LOW);
+}
+
+bool EspNowTransmitter::calibrateJoystickNeutral()
+{
+    std::array<int, NR_OF_CALIBRATION_SAMPLES> xCalibrationSamples{};
+    std::array<int, NR_OF_CALIBRATION_SAMPLES> yCalibrationSamples{};
 
     // Collect calibration samples for joystick neutral position
     for(int i{0}; i < NR_OF_CALIBRATION_SAMPLES; ++i)
     {
         m_joystick.update();
         auto [xPosition, yPosition] = m_joystick.getPosition();
-        xCalibrationSamples.push_back(xPosition);
-        yCalibrationSamples.push_back(yPosition);
+        xCalibrationSamples[i] = xPosition;
+        yCalibrationSamples[i] = yPosition;
         delay(10);
     }
 
     // Calculate the average of the collected samples for neutral position
-    m_joystickXAxisCalib.center = std::accumulate(xCalibrationSamples.begin(), xCalibrationSamples.end(), 0) / NR_OF_CALIBRATION_SAMPLES;
+    m_joystickXAxisCalib.center = static_cast<int>(std::accumulate(xCalibrationSamples.begin(), xCalibrationSamples.end(), 0) / NR_OF_CALIBRATION_SAMPLES);
     m_joystickXAxisCalib.min = 0;
     m_joystickXAxisCalib.max = ADC_MAX_VALUE;
 
-    m_joystickYAxisCalib.center = std::accumulate(yCalibrationSamples.begin(), yCalibrationSamples.end(), 0) / NR_OF_CALIBRATION_SAMPLES;
+    m_joystickYAxisCalib.center = static_cast<int>(std::accumulate(yCalibrationSamples.begin(), yCalibrationSamples.end(), 0) / NR_OF_CALIBRATION_SAMPLES);
     m_joystickYAxisCalib.min = 0;
     m_joystickYAxisCalib.max = ADC_MAX_VALUE;
 
     // Ensure the calculated center values are within a reasonable range and fall back to default if necessary
-    if(m_joystickXAxisCalib.center > (ADC_MAX_VALUE / 2 * 1.1) || m_joystickXAxisCalib.center < (ADC_MAX_VALUE / 2 * 0.9))
+    if(!verifyJoystickNeutral(m_joystickXAxisCalib.center))
+    {
+        LOG_WARN(TAG, "Joystick X axis neutral out of expected range, center=%d", m_joystickXAxisCalib.center);
         m_joystickXAxisCalib.center = ADC_MAX_VALUE / 2;
+        return false;
+    }
 
-    if(m_joystickYAxisCalib.center > (ADC_MAX_VALUE / 2 * 1.1) || m_joystickYAxisCalib.center < (ADC_MAX_VALUE / 2 * 0.9))
+    if(!verifyJoystickNeutral(m_joystickYAxisCalib.center))
+    {
+        LOG_WARN(TAG, "Joystick Y axis neutral out of expected range, center=%d", m_joystickYAxisCalib.center);
         m_joystickYAxisCalib.center = ADC_MAX_VALUE / 2;
+        return false;
+    }
 
     LOG_INFO(TAG, "Joystick neutral calibration completed: neutralX=%d, neutralY=%d, minX=%d, maxX=%d, minY=%d, maxY=%d", 
         m_joystickXAxisCalib.center,m_joystickYAxisCalib.center, 
         m_joystickXAxisCalib.min, m_joystickXAxisCalib.max,
         m_joystickYAxisCalib.min, m_joystickYAxisCalib.max);
+    return true;
+}
+
+bool EspNowTransmitter::calibrateJoystickExtremes()
+{
+    std::array<int, NR_OF_CALIBRATION_SAMPLES> xCalibrationSamples{};
+    std::array<int, NR_OF_CALIBRATION_SAMPLES> yCalibrationSamples{};
+    
+    // Collect joystick samples for calibration
+    for(int i{0}; i < NR_OF_CALIBRATION_SAMPLES; ++i)
+    {
+        m_joystick.update();
+        auto [xPosition, yPosition] = m_joystick.getPosition();
+        xCalibrationSamples[i] = xPosition;
+        yCalibrationSamples[i] = yPosition;
+        delay(200); // sampling for 200ms * 100 iterations = 20 seconds
+    }
+
+    // Find min and max samples for X and Y axes
+    auto minSampleX = *std::min_element(xCalibrationSamples.begin(), xCalibrationSamples.end());
+    auto maxSampleX = *std::max_element(xCalibrationSamples.begin(), xCalibrationSamples.end());
+    auto minSampleY = *std::min_element(yCalibrationSamples.begin(), yCalibrationSamples.end());
+    auto maxSampleY = *std::max_element(yCalibrationSamples.begin(), yCalibrationSamples.end());
+
+    if(!verifyJoystickExtremes({minSampleX, maxSampleX}))
+    {
+        LOG_WARN(TAG, "Joystick X axis extreams out of expected range, min=%d, max=%d", minSampleX, maxSampleX);
+        return false; // Exit the calibration function if extremes verification fails
+    }
+    if(!verifyJoystickExtremes({minSampleY, maxSampleY}))
+    {
+        LOG_WARN(TAG, "Joystick Y axis extreams out of expected range, min=%d, max=%d", minSampleY, maxSampleY);
+        return false; // Exit the calibration function if extremes verification fails
+    }
+
+    // Update joystick calibration with the new min and max samples
+    m_joystickXAxisCalib.min = minSampleX;
+    m_joystickXAxisCalib.max = maxSampleX;
+    m_joystickYAxisCalib.min = minSampleY;
+    m_joystickYAxisCalib.max = maxSampleY;
+
+    LOG_INFO(TAG, "Joystick extremes calibration completed: X[min=%d, max=%d], Y[min=%d, max=%d]",
+             m_joystickXAxisCalib.min, m_joystickXAxisCalib.max,
+             m_joystickYAxisCalib.min, m_joystickYAxisCalib.max);
+
+    return true;
+}
+
+bool EspNowTransmitter::verifyJoystickNeutral(int centerPosition)
+{
+    // Implement the logic to verify joystick neutral position
+    if(centerPosition > (ADC_MAX_VALUE / 2 * 1.1) || centerPosition < (ADC_MAX_VALUE / 2 * 0.9))
+    {
+        LOG_DEBUG(TAG, "Joystick center not in neutral position, actual: %d, expected: %d", centerPosition, ADC_MAX_VALUE / 2);
+        return false;
+    }
+    return true;
+}
+
+bool EspNowTransmitter::verifyJoystickExtremes(std::pair<int, int> minMaxPair)
+{
+    auto [minSample, maxSample] = minMaxPair;
+
+    // Verify that min and max samples are valid
+    if(maxSample < ADC_MAX_VALUE * 0.7)
+    {
+        LOG_DEBUG(TAG, "Failed to calibrate joystick extremes: max sample too low, using default");
+        return false;
+    }
+
+    if(minSample > ADC_MAX_VALUE * 0.3)
+    {
+        LOG_DEBUG(TAG, "Failed to calibrate joystick extremes: min sample too high, using default");
+        return false;
+    }
+
+    if(maxSample - minSample < ADC_MAX_VALUE * 0.4)
+    {
+        LOG_DEBUG(TAG, "Failed to calibrate joystick extremes: range too small, using default");
+        return false;
+    }
+
+    return true;
+}
+
+bool EspNowTransmitter::loadJoystickCalibrationFromNvs()
+{
+    Preferences prefs{};
+    bool success{};
+
+    if(!prefs.begin("joystick", true))
+    {
+        LOG_WARN(TAG, "Failed to begin NVS for joystick calibration");
+        return false;
+    }
+
+    success = prefs.isKey("x_min") && prefs.isKey("x_center") && prefs.isKey("x_max") && prefs.isKey("x_inverted") &&
+              prefs.isKey("y_min") && prefs.isKey("y_center") && prefs.isKey("y_max") && prefs.isKey("y_inverted");
+
+    if(!success)
+    {
+        LOG_WARN(TAG, "Joystick calibration keys not in NVS, skipping load");
+        prefs.end();
+        return false;
+    }
+
+    auto minX      = prefs.getUShort("x_min", m_joystickXAxisCalib.min);
+    auto centerX   = prefs.getUShort("x_center", m_joystickXAxisCalib.center);
+    auto maxX      = prefs.getUShort("x_max", m_joystickXAxisCalib.max);
+    auto invertedX = prefs.getBool("x_inverted", m_joystickXAxisCalib.inverted);
+
+    auto minY      = prefs.getUShort("y_min", m_joystickYAxisCalib.min);
+    auto centerY   = prefs.getUShort("y_center", m_joystickYAxisCalib.center);
+    auto maxY      = prefs.getUShort("y_max", m_joystickYAxisCalib.max);
+    auto invertedY = prefs.getBool("y_inverted", m_joystickYAxisCalib.inverted);
+    prefs.end();
+
+    success = success && verifyJoystickExtremes({minX, maxX}) && verifyJoystickExtremes({minY, maxY}) && 
+              verifyJoystickNeutral(centerX) && verifyJoystickNeutral(centerY);
+
+    if(success)
+    {
+        m_joystickXAxisCalib.min      = minX;
+        m_joystickXAxisCalib.center   = centerX;
+        m_joystickXAxisCalib.max      = maxX;
+        m_joystickXAxisCalib.inverted = invertedX;
+
+        m_joystickYAxisCalib.min      = minY;
+        m_joystickYAxisCalib.center   = centerY;
+        m_joystickYAxisCalib.max      = maxY;
+        m_joystickYAxisCalib.inverted = invertedY;
+    }
+    return success;
+}
+
+void EspNowTransmitter::saveJoystickCalibrationToNvs()
+{
+    // Implement the logic to save joystick calibration to NVS (Non-Volatile Storage)
+    Preferences prefs;
+    if(!prefs.begin("joystick", false))
+    {
+        LOG_ERROR(TAG, "Failed to begin NVS for joystick calibration save");
+        return;
+    }
+
+    prefs.putUShort("x_min", m_joystickXAxisCalib.min);
+    prefs.putUShort("x_center", m_joystickXAxisCalib.center);
+    prefs.putUShort("x_max", m_joystickXAxisCalib.max);
+    prefs.putBool("x_inverted", m_joystickXAxisCalib.inverted);
+    prefs.putUShort("y_min", m_joystickYAxisCalib.min);
+    prefs.putUShort("y_center", m_joystickYAxisCalib.center);
+    prefs.putUShort("y_max", m_joystickYAxisCalib.max);
+    prefs.putBool("y_inverted", m_joystickYAxisCalib.inverted);
+    prefs.end();
+
+    LOG_INFO(TAG, "Saved joystick calibration to NVS: X[min=%d, center=%d, max=%d, inverted=%d], Y[min=%d, center=%d, max=%d, inverted=%d]",
+             m_joystickXAxisCalib.min, m_joystickXAxisCalib.center, m_joystickXAxisCalib.max, m_joystickXAxisCalib.inverted,
+             m_joystickYAxisCalib.min, m_joystickYAxisCalib.center, m_joystickYAxisCalib.max, m_joystickYAxisCalib.inverted);
+}
+
+void EspNowTransmitter::onButtonPressed(Joystick::ButtonState state)
+{
+    if(m_isCalibrating)
+        return;
+
+    // Handle button press events here
+    LOG_INFO(TAG, "Joystick button pressed: state=%s", m_joystick.toString(state).data());
+
+    switch(state)
+    {
+        case Joystick::ButtonState::ShortPressed:
+            // Handle short press
+            break;
+        case Joystick::ButtonState::LongPressed:
+            calibrateJoystick();
+            break;
+    }
 }
 
 void EspNowTransmitter::printSendStatus()

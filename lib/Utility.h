@@ -2,8 +2,6 @@
 
 #include <array>
 #include <optional>
-#include <vector>
-#include <algorithm>
 
 template<typename T, std::size_t SIZE>
 class CircularBuffer

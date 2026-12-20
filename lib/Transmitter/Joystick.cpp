@@ -1,6 +1,6 @@
 #include "Joystick.h"
 
-const char* TAG = "Joystick";
+static constexpr char TAG[] {"Joystick"};
 
 Joystick::Joystick(Pins pins) : m_pins{pins}, m_xValue{0}, m_yValue{0}, 
                                 m_buttonPressStartTime{0}, m_buttonPressDuration{0}, 
@@ -32,8 +32,8 @@ void Joystick::update()
     if(buttonPressed)
     {
         ButtonState state = buttonPressDuration > LONG_PRESS_TIME ? ButtonState::LongPressed : ButtonState::ShortPressed;
-        for(auto& callback : m_buttonCallbacks)
-            callback(state);
+        for(auto& onButtonPressCb : m_onButtonPressCbs)
+            onButtonPressCb(state);
     }
 }
 
@@ -42,9 +42,9 @@ std::pair<int, int> Joystick::getPosition() const
     return {m_xValue, m_yValue};
 }
 
-void Joystick::registerButtonCallback(ButtonCallback callback)
+void Joystick::registerButtonCallback(ButtonPressCallback callback)
 {
-    m_buttonCallbacks.push_back(callback);
+    m_onButtonPressCbs.push_back(callback);
 }
 
 void IRAM_ATTR Joystick::handleButtonInterruptWrapper(void* arg)
@@ -73,5 +73,15 @@ void IRAM_ATTR Joystick::handleButtonInterrupt()
         m_buttonPressStarted = false;
         portEXIT_CRITICAL_ISR(&m_mutex);
     }
+}
+
+std::string_view Joystick::toString(ButtonState state) const
+{
+    switch(state)
+    {
+        case ButtonState::ShortPressed: return "ShortPressed";
+        case ButtonState::LongPressed:  return "LongPressed";
+    }
+    return "Unknown";
 }
 

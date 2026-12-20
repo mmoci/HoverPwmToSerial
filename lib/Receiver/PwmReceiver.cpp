@@ -3,7 +3,7 @@
 #include "Logger.h"
 #include "soc/gpio_reg.h"
 
-static constexpr const char* TAG {"PwmReceiver"};
+static constexpr char TAG[] {"PwmReceiver"};
 
 namespace
 {

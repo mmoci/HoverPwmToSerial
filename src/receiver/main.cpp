@@ -5,7 +5,7 @@
 #include "PwmGenerator.h"
 #include "ReceiverFactory.h"
 
-#define TAG "MAIN"
+static constexpr char TAG[] {"MAIN"};
 
 static PwmGenerator::Config pwmConfig{
     .speedPin = TEST_SPEED_PWM_PIN,

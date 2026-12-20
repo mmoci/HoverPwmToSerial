@@ -5,7 +5,7 @@
 #include <cstring>
 #include <limits>
 
-static constexpr const char* TAG {"EspNowReceiver"};
+static constexpr char TAG[] {"EspNowReceiver"};
 
 void EspNowReceiver::init()
 {

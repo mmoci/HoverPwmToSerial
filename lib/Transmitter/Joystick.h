@@ -20,22 +20,24 @@ class Joystick
         LongPressed
     };
 
-    using ButtonCallback = std::function<void(ButtonState)>;
+    using ButtonPressCallback = std::function<void(ButtonState)>;
 
     Joystick(Pins pins = {});
 
     void init();
     void update();
     std::pair<int, int> getPosition() const;
-    void registerButtonCallback(ButtonCallback callback);
-    static void IRAM_ATTR handleButtonInterruptWrapper(void* arg);
-    void IRAM_ATTR handleButtonInterrupt();
+    void registerButtonCallback(ButtonPressCallback callback);
+    std::string_view toString(ButtonState state) const;
     
     private:
+    static void IRAM_ATTR handleButtonInterruptWrapper(void* arg);
+    void IRAM_ATTR handleButtonInterrupt();
+
     int m_xValue;
     int m_yValue;
     Pins m_pins;
-    std::vector<ButtonCallback> m_buttonCallbacks;
+    std::vector<ButtonPressCallback> m_onButtonPressCbs;
     volatile unsigned long m_buttonPressStartTime;
     volatile unsigned long m_buttonPressDuration;
     volatile bool m_buttonPressed;

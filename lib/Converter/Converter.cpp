@@ -2,7 +2,7 @@
 #include "Converter.h"
 #include "Logger.h"
 
-#define TAG "Converter"
+static constexpr char TAG[] {"Converter"};
 
 Converter::Converter(ReceiverIf& receiver, SerialPorts ports) : m_receiver{receiver}, m_hoverSerial{ports} 
 {}
